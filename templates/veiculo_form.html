@@ -9,6 +9,13 @@
     <label>Modelo:
         <input type="text" name="modelo" value="{{ veiculo.modelo if veiculo else '' }}" required>
     </label>
+    <label>Tipo:
+        <select name="tipo" required>
+            <option value="carro" {% if veiculo and veiculo.tipo == "carro" %}selected{% endif %}>Carro</option>
+            <option value="moto" {% if veiculo and veiculo.tipo == "moto" %}selected{% endif %}>Moto</option>
+            <option value="caminhao" {% if veiculo and veiculo.tipo == "caminhao" %}selected{% endif %}>Caminhão</option>
+        </select>
+    </label>
     <label>Setor:
         <input type="text" name="setor" value="{{ veiculo.setor if veiculo else '' }}" required>
     </label>

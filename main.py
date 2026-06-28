@@ -13,6 +13,9 @@ app = FastAPI()
 
 templates = Jinja2Templates(directory="templates")
 
+notificacoes_simuladas = []
+MAX_NOTIFICACOES = 50
+
 
 def calcular_status_veiculo(veiculo_id: int, db: Session):
     veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
@@ -54,7 +57,7 @@ def calcular_status_veiculo(veiculo_id: int, db: Session):
         status_info["media_diaria_km"] = 0
 
     regras = db.query(RegraManutencao).filter(
-        RegraManutencao.tipo_veiculo == veiculo.modelo
+        RegraManutencao.tipo_veiculo == veiculo.tipo
     ).all()
 
     for regra in regras:
@@ -89,21 +92,36 @@ def calcular_status_veiculo(veiculo_id: int, db: Session):
         status_info["status"] = pior["status"]
         status_info["km_restante"] = pior["km_restante"]
 
+    if status_info["status"] in ("critico", "atencao"):
+        for alerta in status_info["alertas"]:
+            if alerta["status"] in ("critico", "atencao"):
+                notificacoes_simuladas.insert(0, f"📧 Notificação enviada: Veículo {veiculo.placa} ({alerta['servico']}) em estado {alerta['status'].upper()} - KM restante: {int(alerta['km_restante'])}")
+                notificacoes_simuladas.insert(0, f"📱 WhatsApp enviado: Veículo {veiculo.placa} necessita manutenção preventiva urgente")
+        notificacoes_simuladas[:] = notificacoes_simuladas[:MAX_NOTIFICACOES]
+
     ultima_manutencao_qualquer = db.query(Manutencao).filter(
         Manutencao.veiculo_id == veiculo_id
     ).order_by(Manutencao.data.desc()).first()
 
-    if ultima_manutencao_qualquer and ultima_manutencao_qualquer.proxima_revisao_km:
-        status_info["proxima_revisao"] = ultima_manutencao_qualquer.proxima_revisao_km
+    if ultima_manutencao_qualquer:
+        status_info["ultima_revisao_data"] = ultima_manutencao_qualquer.data.strftime("%d/%m/%Y")
+        if ultima_manutencao_qualquer.proxima_revisao_planejada:
+            status_info["proxima_revisao"] = ultima_manutencao_qualquer.proxima_revisao_planejada
     elif status_info["alertas"]:
+        status_info["ultima_revisao_data"] = None
         status_info["proxima_revisao"] = veiculo.km_atual + status_info["alertas"][0]["km_restante"]
+    else:
+        status_info["ultima_revisao_data"] = None
 
     return status_info
 
 
 @app.get("/")
-def dashboard(request: Request, db: Session = Depends(get_db)):
-    veiculos = db.query(Veiculo).all()
+def dashboard(request: Request, setor: str = None, db: Session = Depends(get_db)):
+    query = db.query(Veiculo)
+    if setor:
+        query = query.filter(Veiculo.setor == setor)
+    veiculos = query.all()
     veiculos_status = []
     total_critico = 0
     total_atencao = 0
@@ -119,11 +137,17 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         else:
             veiculos_status.append((v, {"status": "ok", "km_restante": None, "proxima_revisao": None, "alertas": []}))
 
+    setores = [r[0] for r in db.query(Veiculo.setor).distinct().all()]
+
     return templates.TemplateResponse(request, "index.html", {
         "veiculos_status": veiculos_status,
         "total_veiculos": len(veiculos),
         "total_critico": total_critico,
-        "total_atencao": total_atencao
+        "total_atencao": total_atencao,
+        "setor_atual": setor or "",
+        "setores": setores,
+        "notificacoes_simuladas": notificacoes_simuladas,
+        "frota_ativa": len(veiculos) - total_critico
     })
 
 
@@ -142,11 +166,12 @@ def veiculo_novo_save(
     request: Request,
     placa: str = Form(...),
     modelo: str = Form(...),
+    tipo: str = Form(...),
     setor: str = Form(...),
     km_atual: float = Form(...),
     db: Session = Depends(get_db)
 ):
-    veiculo = Veiculo(placa=placa, modelo=modelo, setor=setor, km_atual=km_atual)
+    veiculo = Veiculo(placa=placa, modelo=modelo, tipo=tipo, setor=setor, km_atual=km_atual)
     db.add(veiculo)
     db.commit()
     return RedirectResponse(url="/", status_code=303)
@@ -164,6 +189,7 @@ def veiculo_editar_save(
     request: Request,
     placa: str = Form(...),
     modelo: str = Form(...),
+    tipo: str = Form(...),
     setor: str = Form(...),
     km_atual: float = Form(...),
     db: Session = Depends(get_db)
@@ -172,6 +198,7 @@ def veiculo_editar_save(
     if veiculo:
         veiculo.placa = placa
         veiculo.modelo = modelo
+        veiculo.tipo = tipo
         veiculo.setor = setor
         veiculo.km_atual = km_atual
         db.commit()
@@ -207,7 +234,7 @@ def manutencao_nova_save(
     data: str = Form(...),
     km_execucao: float = Form(...),
     descricao: str = Form(...),
-    proxima_revisao_km: float = Form(None),
+    proxima_revisao_planejada: float = Form(None),
     db: Session = Depends(get_db)
 ):
     data_parsed = datetime.datetime.strptime(data, "%Y-%m-%d")
@@ -216,7 +243,7 @@ def manutencao_nova_save(
         data=data_parsed,
         km_execucao=km_execucao,
         descricao=descricao,
-        proxima_revisao_km=proxima_revisao_km
+        proxima_revisao_planejada=proxima_revisao_planejada
     )
     db.add(manutencao)
     db.commit()

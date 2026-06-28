@@ -5,26 +5,39 @@
 
 <div class="kpi-grid">
     <div class="kpi-card" style="background: #e0f2fe;">
-        <h3>Total de Veículos</h3>
-        <div class="value">{{ total_veiculos }}</div>
+        <h3>Frota Ativa</h3>
+        <div class="value">{{ frota_ativa }}</div>
     </div>
     <div class="kpi-card" style="background: #fee2e2;">
-        <h3>Em Manutenção (Crítico)</h3>
+        <h3>Em Manutenção</h3>
         <div class="value">{{ total_critico }}</div>
     </div>
     <div class="kpi-card" style="background: #fef9c3;">
-        <h3>Alertas (Atenção)</h3>
+        <h3>Alertas Críticos</h3>
         <div class="value">{{ total_atencao }}</div>
     </div>
 </div>
+
+<form method="get" class="filter-bar">
+    <label>Filtrar por Setor:
+        <select name="setor" onchange="this.form.submit()">
+            <option value="">Todos</option>
+            {% for s in setores %}
+            <option value="{{ s }}" {% if setor_atual == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+        </select>
+    </label>
+</form>
 
 <table>
     <tr>
         <th>Placa</th>
         <th>Modelo</th>
+        <th>Tipo</th>
         <th>Setor</th>
         <th>KM Atual</th>
         <th>Status</th>
+        <th>Última Revisão</th>
         <th>Próxima Revisão</th>
         <th>Ações</th>
     </tr>
@@ -32,6 +45,7 @@
     <tr>
         <td>{{ v.placa }}</td>
         <td>{{ v.modelo }}</td>
+        <td>{{ v.tipo }}</td>
         <td>{{ v.setor }}</td>
         <td>{{ v.km_atual }}</td>
         <td>
@@ -43,6 +57,7 @@
                 <span class="status-critico">Crítico</span>
             {% endif %}
         </td>
+        <td>{{ st.ultima_revisao_data if st.ultima_revisao_data else "-" }}</td>
         <td>{{ st.proxima_revisao if st.proxima_revisao else "-" }}</td>
         <td>
             <a href="/veiculo/{{ v.id }}/manutencao/nova" class="btn btn-sm">Registrar Manutenção</a>
@@ -53,4 +68,15 @@
     </tr>
     {% endfor %}
 </table>
+
+<h2>Notificações Simuladas</h2>
+<div class="notificacoes-log">
+    {% if notificacoes_simuladas %}
+        {% for n in notificacoes_simuladas %}
+        <div class="notificacao-item">{{ n }}</div>
+        {% endfor %}
+    {% else %}
+        <p>Nenhuma notificação gerada.</p>
+    {% endif %}
+</div>
 {% endblock %}

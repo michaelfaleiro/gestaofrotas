@@ -15,7 +15,7 @@
         <td>{{ m.data.strftime('%d/%m/%Y') }}</td>
         <td>{{ m.km_execucao }}</td>
         <td>{{ m.descricao }}</td>
-        <td>{{ m.proxima_revisao_km if m.proxima_revisao_km else '-' }}</td>
+        <td>{{ m.proxima_revisao_planejada if m.proxima_revisao_planejada else '-' }}</td>
     </tr>
     {% endfor %}
 </table>

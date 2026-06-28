@@ -7,6 +7,7 @@ class Veiculo(Base):
     id = Column(Integer, primary_key=True, index=True)
     placa = Column(String, unique=True, index=True)
     modelo = Column(String)
+    tipo = Column(String)
     setor = Column(String)
     km_atual = Column(Float)
 
@@ -17,7 +18,7 @@ class Manutencao(Base):
     data = Column(DateTime, default=datetime.datetime.utcnow)
     km_execucao = Column(Float)
     descricao = Column(String)
-    proxima_revisao_km = Column(Float, nullable=True)
+    proxima_revisao_planejada = Column(Float, nullable=True)
 
 class Abastecimento(Base):
     __tablename__ = "abastecimentos"
