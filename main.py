@@ -228,6 +228,7 @@ def veiculo_detalhes(veiculo_id: int, request: Request, aba: str = "abasteciment
     return templates.TemplateResponse(request, "veiculo_detalhes.html", {
         "veiculo": veiculo,
         "aba": aba,
+        "status": st["status"] if st else "ok",
         "km_info": st["km_info"] if st else {"km": veiculo.km_atual, "data": None, "origem": "cadastro"},
         "abastecimentos": abastecimentos,
         "manutencoes": manutencoes,
@@ -238,7 +239,12 @@ def veiculo_detalhes(veiculo_id: int, request: Request, aba: str = "abasteciment
 @app.get("/veiculos")
 def list_veiculos(request: Request, db: Session = Depends(get_db)):
     veiculos = db.query(Veiculo).all()
-    return templates.TemplateResponse(request, "veiculos_list.html", {"veiculos": veiculos})
+    veiculos_com_km = []
+    for v in veiculos:
+        st = calcular_status_veiculo(v.id, db)
+        km_info = st["km_info"] if st else {"km": v.km_atual, "data": None, "origem": "cadastro"}
+        veiculos_com_km.append((v, km_info))
+    return templates.TemplateResponse(request, "veiculos_list.html", {"veiculos_com_km": veiculos_com_km})
 
 
 @app.get("/veiculo/{veiculo_id}/editar")
@@ -294,11 +300,14 @@ def manutencoes_list(veiculo_id: int, request: Request, db: Session = Depends(ge
 def manutencao_nova_form(veiculo_id: int, request: Request, db: Session = Depends(get_db)):
     veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
     regras = veiculo.regras if veiculo else []
+    st = calcular_status_veiculo(veiculo_id, db)
+    km_info = st["km_info"] if st else {"km": veiculo.km_atual, "data": None, "origem": "cadastro"}
     return templates.TemplateResponse(request, "manutencao_form.html", {
         "veiculo": veiculo,
         "manutencao": None,
         "regras": regras,
         "regra_selecionada": None,
+        "km_info": km_info,
         "now": datetime.datetime.now().strftime("%Y-%m-%d")
     })
 
@@ -351,14 +360,16 @@ def manutencao_editar_form(veiculo_id: int, manutencao_id: int, request: Request
         if r.nome_servico == manutencao.descricao:
             regra_selecionada = r.id
             break
+    st = calcular_status_veiculo(veiculo_id, db)
+    km_info = st["km_info"] if st else {"km": veiculo.km_atual, "data": None, "origem": "cadastro"}
     return templates.TemplateResponse(request, "manutencao_form.html", {
         "veiculo": veiculo,
         "manutencao": manutencao,
         "regras": regras,
         "regra_selecionada": regra_selecionada,
+        "km_info": km_info,
         "now": datetime.datetime.now().strftime("%Y-%m-%d")
     })
-
 
 @app.post("/veiculo/{veiculo_id}/manutencao/{manutencao_id}/editar")
 def manutencao_editar_save(
@@ -385,9 +396,12 @@ def manutencao_editar_save(
 @app.get("/veiculo/{veiculo_id}/abastecer")
 def abastecer_form(veiculo_id: int, request: Request, db: Session = Depends(get_db)):
     veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
+    st = calcular_status_veiculo(veiculo_id, db)
+    km_info = st["km_info"] if st else {"km": veiculo.km_atual, "data": None, "origem": "cadastro"}
     return templates.TemplateResponse(request, "abastecimento_form.html", {
         "veiculo": veiculo,
         "abastecimento": None,
+        "km_info": km_info,
         "now": datetime.datetime.now().strftime("%Y-%m-%d")
     })
 
@@ -417,9 +431,12 @@ def abastecer_save(
 def abastecimento_editar_form(veiculo_id: int, abastecimento_id: int, request: Request, db: Session = Depends(get_db)):
     veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
     abastecimento = db.query(Abastecimento).filter(Abastecimento.id == abastecimento_id).first()
+    st = calcular_status_veiculo(veiculo_id, db)
+    km_info = st["km_info"] if st else {"km": veiculo.km_atual, "data": None, "origem": "cadastro"}
     return templates.TemplateResponse(request, "abastecimento_form.html", {
         "veiculo": veiculo,
         "abastecimento": abastecimento,
+        "km_info": km_info,
         "now": datetime.datetime.now().strftime("%Y-%m-%d")
     })
 

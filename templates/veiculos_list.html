@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Lista de Veículos</h1>
 
-{% if veiculos %}
+{% if veiculos_com_km %}
 <table>
     <tr>
         <th>Placa</th>
@@ -13,13 +13,18 @@
         <th>KM Atual</th>
         <th>Ações</th>
     </tr>
-    {% for v in veiculos %}
+    {% for v, km in veiculos_com_km %}
     <tr>
         <td><a href="/veiculo/{{ v.id }}" style="color:#2563eb;text-decoration:none;font-weight:bold;">{{ v.placa }}</a></td>
         <td>{{ v.modelo }}</td>
         <td>{{ v.tipo }}</td>
         <td>{{ v.setor }}</td>
-        <td>{{ v.km_atual|int }}</td>
+        <td>
+            {{ km.km|int }} km
+            {% if km.data %}
+            <br><small style="color:#666;">{{ km.data }} ({{ km.origem }})</small>
+            {% endif %}
+        </td>
         <td>
             <a href="/veiculo/{{ v.id }}" class="btn btn-sm">Detalhes</a>
             <a href="/veiculo/{{ v.id }}/editar" class="btn btn-sm">Editar</a>

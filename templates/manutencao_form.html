@@ -2,6 +2,10 @@
 {% block title %}{{ "Editar" if manutencao else "Registrar" }} Manutenção{% endblock %}
 {% block content %}
 <h1>{{ "Editar" if manutencao else "Registrar" }} Manutenção - {{ veiculo.placa }}</h1>
+<p style="margin-top:-10px; margin-bottom:20px; color:#666;">
+    KM Atual: <strong>{{ km_info.km|int }} km</strong>
+    {% if km_info.data %}({{ km_info.data }} - {{ km_info.origem }}){% endif %}
+</p>
 <form method="post">
     <label>Data:
         <input type="date" name="data" value="{{ manutencao.data.strftime('%Y-%m-%d') if manutencao else now }}" required>

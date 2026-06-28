@@ -2,6 +2,10 @@
 {% block title %}{{ "Editar" if abastecimento else "Registrar" }} Abastecimento{% endblock %}
 {% block content %}
 <h1>{{ "Editar" if abastecimento else "Registrar" }} Abastecimento - {{ veiculo.placa }}</h1>
+<p style="margin-top:-10px; margin-bottom:20px; color:#666;">
+    KM Atual: <strong>{{ km_info.km|int }} km</strong>
+    {% if km_info.data %}({{ km_info.data }} - {{ km_info.origem }}){% endif %}
+</p>
 <form method="post">
     <label>Data:
         <input type="date" name="data" value="{{ abastecimento.data.strftime('%Y-%m-%d') if abastecimento else now }}" required>
