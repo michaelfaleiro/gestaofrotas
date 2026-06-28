@@ -36,6 +36,7 @@
         <th>Tipo</th>
         <th>Setor</th>
         <th>KM Atual</th>
+        <th>Média KM/mês</th>
         <th>Status</th>
         <th>Última Revisão</th>
         <th>Próxima Revisão</th>
@@ -53,6 +54,7 @@
             <br><small style="color:#666;">{{ st.km_info.data }} ({{ st.km_info.origem }})</small>
             {% endif %}
         </td>
+        <td>{% if st.media_km_mes and st.media_km_mes > 0 %}{{ st.media_km_mes|int }}{% else %}-{% endif %}</td>
         <td>
             {% if st.status == "ok" %}
                 <span class="status-ok">OK</span>
@@ -63,7 +65,19 @@
             {% endif %}
         </td>
         <td>{{ st.ultima_revisao_data if st.ultima_revisao_data else "-" }}</td>
-        <td>{{ st.proxima_revisao if st.proxima_revisao else "-" }}</td>
+        <td>
+            {% set tem_km = st.proxima_revisao is number %}
+            {% set tem_mes = st.proxima_revisao_mes_ano is not none %}
+            {% if tem_km and tem_mes %}
+                {{ st.proxima_revisao|int }} km / {{ st.proxima_revisao_mes_ano }}
+            {% elif tem_km %}
+                {{ st.proxima_revisao|int }} km
+            {% elif tem_mes %}
+                {{ st.proxima_revisao_mes_ano }}
+            {% else %}
+                -
+            {% endif %}
+        </td>
         <td>
             <a href="/veiculo/{{ v.id }}" class="btn btn-sm">Detalhes</a>
             <a href="/veiculo/{{ v.id }}/editar" class="btn btn-sm">Editar</a>

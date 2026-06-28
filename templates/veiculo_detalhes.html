@@ -11,6 +11,7 @@
         <br><small style="color:#666;">{{ km_info.data }} ({{ km_info.origem }})</small>
         {% endif %}
     </div>
+    <div><strong>Média KM/mês:</strong> {% if media_km_mes and media_km_mes > 0 %}{{ media_km_mes|int }}{% else %}-{% endif %}</div>
     <div>
         <strong>Status:</strong>
         {% if status == "ok" %}
@@ -79,14 +80,53 @@
 
 {% elif aba == "revisoes" %}
 <h3>Próximas Revisões</h3>
+{% if media_km_mes and media_km_mes > 0 %}
+<p style="color:#666;font-size:14px;">Média: {{ media_km_mes|int }} km/mês — estimativas baseadas no histórico de abastecimentos.</p>
+{% endif %}
+
+<div class="filter-bar" style="margin-bottom:10px;">
+    <a href="/veiculo/{{ veiculo.id }}?aba=revisoes" class="btn btn-sm {% if not filtro_status %}btn{% endif %}"
+       style="{% if not filtro_status %}background:#2563eb;color:white;{% else %}background:#e5e7eb;color:#333;{% endif %}">Todas</a>
+    <a href="/veiculo/{{ veiculo.id }}?aba=revisoes&filtro_status=critico" class="btn btn-sm"
+       style="{% if filtro_status == 'critico' %}background:#2563eb;color:white;{% else %}background:#e5e7eb;color:#333;{% endif %}">Crítico</a>
+    <a href="/veiculo/{{ veiculo.id }}?aba=revisoes&filtro_status=atencao" class="btn btn-sm"
+       style="{% if filtro_status == 'atencao' %}background:#2563eb;color:white;{% else %}background:#e5e7eb;color:#333;{% endif %}">Agendar</a>
+    <a href="/veiculo/{{ veiculo.id }}?aba=revisoes&filtro_status=ok" class="btn btn-sm"
+       style="{% if filtro_status == 'ok' %}background:#2563eb;color:white;{% else %}background:#e5e7eb;color:#333;{% endif %}">Em Dias</a>
+</div>
 {% if proximas_revisoes %}
 <table>
-    <tr><th>Serviço</th><th>KM Previsto</th><th>Data Prevista</th></tr>
+    <tr><th>Serviço</th><th>KM Previsto</th><th>Data Prevista</th><th>Estimativa</th><th>Status</th></tr>
     {% for r in proximas_revisoes %}
     <tr>
         <td>{{ r.servico }}</td>
         <td>{{ r.km_proxima|int }}km</td>
         <td>{{ r.data_proxima }}</td>
+        <td>
+            {% if r.dias_estimado is defined and r.dias_estimado is not none %}
+                {% if r.dias_estimado > 0 %}
+                    {{ r.dias_estimado }} dias ({{ r.data_estimada }})
+                {% else %}
+                    Vencido
+                {% endif %}
+            {% else %}
+                -
+            {% endif %}
+        </td>
+        <td>
+            {% set a = manutencao_status_map.get(r.servico) %}
+            {% if a %}
+                {% if a.status == "critico" %}
+                    <span class="status-critico">Crítico</span>
+                {% elif a.status == "atencao" %}
+                    <span class="status-atencao">Agendar</span>
+                {% else %}
+                    <span class="status-ok">Em Dias</span>
+                {% endif %}
+            {% else %}
+                -
+            {% endif %}
+        </td>
     </tr>
     {% endfor %}
 </table>

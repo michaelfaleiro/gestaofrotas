@@ -3,17 +3,61 @@
 {% block content %}
 <h1>Lista de Veículos</h1>
 
+<form method="get" class="filter-bar" id="filter-form">
+    <label>Setor:
+        <select name="setor" onchange="this.form.submit()">
+            <option value="">Todos</option>
+            {% for s in setores %}
+            <option value="{{ s }}" {% if filtro_setor == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Tipo:
+        <select name="tipo" onchange="this.form.submit()">
+            <option value="">Todos</option>
+            {% for t in tipos %}
+            <option value="{{ t }}" {% if filtro_tipo == t %}selected{% endif %}>{{ t|capitalize }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>Status:
+        <select name="status" onchange="this.form.submit()">
+            <option value="">Todos</option>
+            <option value="ok" {% if filtro_status == "ok" %}selected{% endif %}>OK</option>
+            <option value="atencao" {% if filtro_status == "atencao" %}selected{% endif %}>Atenção</option>
+            <option value="critico" {% if filtro_status == "critico" %}selected{% endif %}>Crítico</option>
+        </select>
+    </label>
+    <label>Busca:
+        <input type="text" name="q" value="{{ filtro_q }}" placeholder="Placa ou modelo">
+    </label>
+    <input type="hidden" name="ordenar_por" value="{{ ordenar_por }}">
+    <input type="hidden" name="ordem" value="{{ ordem }}">
+    <button type="submit" class="btn btn-sm">Filtrar</button>
+    <a href="/veiculos" class="btn btn-sm btn-warning">Limpar</a>
+</form>
+
+{% macro sort_url(col) -%}
+{% set nova_ordem = "desc" if ordenar_por == col and ordem == "asc" else "asc" -%}
+?ordenar_por={{ col }}&ordem={{ nova_ordem }}{% if filtro_setor %}&setor={{ filtro_setor }}{% endif %}{% if filtro_tipo %}&tipo={{ filtro_tipo }}{% endif %}{% if filtro_status %}&status={{ filtro_status }}{% endif %}{% if filtro_q %}&q={{ filtro_q }}{% endif %}
+{%- endmacro %}
+
+{% set seta = "▲" if ordem == "asc" else "▼" %}
+
 {% if veiculos_com_km %}
 <table>
     <tr>
-        <th>Placa</th>
-        <th>Modelo</th>
-        <th>Tipo</th>
-        <th>Setor</th>
-        <th>KM Atual</th>
+        <th><a href="{{ sort_url("placa") }}" style="color:inherit;text-decoration:none;">Placa{% if ordenar_por == "placa" %} {{ seta }}{% endif %}</a></th>
+        <th><a href="{{ sort_url("modelo") }}" style="color:inherit;text-decoration:none;">Modelo{% if ordenar_por == "modelo" %} {{ seta }}{% endif %}</a></th>
+        <th><a href="{{ sort_url("tipo") }}" style="color:inherit;text-decoration:none;">Tipo{% if ordenar_por == "tipo" %} {{ seta }}{% endif %}</a></th>
+        <th><a href="{{ sort_url("setor") }}" style="color:inherit;text-decoration:none;">Setor{% if ordenar_por == "setor" %} {{ seta }}{% endif %}</a></th>
+        <th><a href="{{ sort_url("km") }}" style="color:inherit;text-decoration:none;">KM Atual{% if ordenar_por == "km" %} {{ seta }}{% endif %}</a></th>
+        <th><a href="{{ sort_url("media_km_mes") }}" style="color:inherit;text-decoration:none;">Média KM/mês{% if ordenar_por == "media_km_mes" %} {{ seta }}{% endif %}</a></th>
+        <th><a href="{{ sort_url("status") }}" style="color:inherit;text-decoration:none;">Status{% if ordenar_por == "status" %} {{ seta }}{% endif %}</a></th>
+        <th><a href="{{ sort_url("prox_revisao") }}" style="color:inherit;text-decoration:none;">Próxima Revisão{% if ordenar_por == "prox_revisao" %} {{ seta }}{% endif %}</a></th>
         <th>Ações</th>
     </tr>
-    {% for v, km in veiculos_com_km %}
+    {% for v, km, st in veiculos_com_km %}
     <tr>
         <td><a href="/veiculo/{{ v.id }}" style="color:#2563eb;text-decoration:none;font-weight:bold;">{{ v.placa }}</a></td>
         <td>{{ v.modelo }}</td>
@@ -25,6 +69,29 @@
             <br><small style="color:#666;">{{ km.data }} ({{ km.origem }})</small>
             {% endif %}
         </td>
+        <td>{% if st.media_km_mes and st.media_km_mes > 0 %}{{ st.media_km_mes|int }}{% else %}-{% endif %}</td>
+        <td>
+            {% if st.status == "ok" %}
+                <span class="status-ok">OK</span>
+            {% elif st.status == "atencao" %}
+                <span class="status-atencao">Atenção</span>
+            {% elif st.status == "critico" %}
+                <a href="/veiculo/{{ v.id }}?aba=revisoes&filtro_status=critico" style="text-decoration:none;"><span class="status-critico">Crítico</span></a>
+            {% endif %}
+        </td>
+        <td>
+            {% set tem_km = st.proxima_revisao is number %}
+            {% set tem_mes = st.proxima_revisao_mes_ano is not none %}
+            {% if tem_km and tem_mes %}
+                {{ st.proxima_revisao|int }} km / {{ st.proxima_revisao_mes_ano }}
+            {% elif tem_km %}
+                {{ st.proxima_revisao|int }} km
+            {% elif tem_mes %}
+                {{ st.proxima_revisao_mes_ano }}
+            {% else %}
+                -
+            {% endif %}
+        </td>
         <td>
             <a href="/veiculo/{{ v.id }}" class="btn btn-sm">Detalhes</a>
             <a href="/veiculo/{{ v.id }}/editar" class="btn btn-sm">Editar</a>
@@ -33,6 +100,6 @@
     {% endfor %}
 </table>
 {% else %}
-<p>Nenhum veículo cadastrado. <a href="/veiculo/novo">Cadastrar primeiro veículo</a></p>
+<p>Nenhum veículo encontrado com esses filtros. <a href="/veiculos">Limpar filtros</a></p>
 {% endif %}
 {% endblock %}

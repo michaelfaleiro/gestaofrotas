@@ -67,8 +67,11 @@ def calcular_status_veiculo(veiculo_id: int, db: Session):
             status_info["media_diaria_km"] = 0
     else:
         status_info["media_diaria_km"] = 0
+    status_info["media_km_mes"] = status_info["media_diaria_km"] * 30
 
     regras = veiculo.regras
+
+    SEVERITY = {"ok": 0, "atencao": 1, "critico": 2}
 
     for regra in regras:
         ultima_manutencao = db.query(Manutencao).filter(
@@ -76,28 +79,50 @@ def calcular_status_veiculo(veiculo_id: int, db: Session):
             Manutencao.descricao == regra.nome_servico
         ).order_by(Manutencao.data.desc()).first()
 
-        if ultima_manutencao:
-            km_restante = (ultima_manutencao.km_execucao + regra.intervalo_km) - veiculo.km_atual
-        else:
-            km_restante = regra.intervalo_km - veiculo.km_atual
+        km_restante = None
+        if regra.intervalo_km and regra.intervalo_km > 0:
+            if ultima_manutencao:
+                km_restante = (ultima_manutencao.km_execucao + regra.intervalo_km) - veiculo.km_atual
+            else:
+                km_restante = regra.intervalo_km - veiculo.km_atual
+
+        dias_restantes = None
+        if regra.intervalo_meses and regra.intervalo_meses > 0 and ultima_manutencao:
+            data_limite = ultima_manutencao.data + datetime.timedelta(days=regra.intervalo_meses * 30)
+            dias_restantes = (data_limite - datetime.datetime.now()).days
+
+        status_km = "ok"
+        if km_restante is not None:
+            if km_restante <= 0:
+                status_km = "critico"
+            elif km_restante <= (regra.intervalo_km * 0.1):
+                status_km = "atencao"
+
+        status_tempo = "critico" if (regra.intervalo_meses and regra.intervalo_meses > 0 and not ultima_manutencao) else "ok"
+        if dias_restantes is not None:
+            if dias_restantes <= 0:
+                status_tempo = "critico"
+            elif dias_restantes <= (regra.intervalo_meses * 30 * 0.1):
+                status_tempo = "atencao"
+
+        status = {0: "ok", 1: "atencao", 2: "critico"}[
+            max(SEVERITY[status_km], SEVERITY[status_tempo])
+        ]
 
         alerta = {
             "servico": regra.nome_servico,
             "km_restante": km_restante,
-            "intervalo_km": regra.intervalo_km
+            "dias_restantes": dias_restantes,
+            "intervalo_km": regra.intervalo_km,
+            "intervalo_meses": regra.intervalo_meses,
+            "status": status
         }
-
-        if km_restante <= 0:
-            alerta["status"] = "critico"
-        elif km_restante <= (regra.intervalo_km * 0.1):
-            alerta["status"] = "atencao"
-        else:
-            alerta["status"] = "ok"
 
         status_info["alertas"].append(alerta)
 
     if status_info["alertas"]:
-        piores = sorted(status_info["alertas"], key=lambda a: a["km_restante"])
+        piores = sorted(status_info["alertas"], key=lambda a: (-SEVERITY[a["status"]],
+            a["km_restante"] if a["km_restante"] is not None else float("inf")))
         pior = piores[0]
         status_info["status"] = pior["status"]
         status_info["km_restante"] = pior["km_restante"]
@@ -105,7 +130,12 @@ def calcular_status_veiculo(veiculo_id: int, db: Session):
     if status_info["status"] in ("critico", "atencao"):
         for alerta in status_info["alertas"]:
             if alerta["status"] in ("critico", "atencao"):
-                notificacoes_simuladas.insert(0, f"📧 Notificação enviada: Veículo {veiculo.placa} ({alerta['servico']}) em estado {alerta['status'].upper()} - KM restante: {int(alerta['km_restante'])}")
+                motivo = ""
+                if alerta["km_restante"] is not None and alerta["km_restante"] <= (alerta["intervalo_km"] * 0.1 if alerta["intervalo_km"] else 0):
+                    motivo = f" - KM restante: {int(alerta['km_restante'])}km"
+                elif alerta["dias_restantes"] is not None and alerta["dias_restantes"] <= (alerta["intervalo_meses"] * 30 * 0.1 if alerta["intervalo_meses"] else 0):
+                    motivo = f" - Dias restantes: {int(alerta['dias_restantes'])}"
+                notificacoes_simuladas.insert(0, f"📧 Notificação enviada: Veículo {veiculo.placa} ({alerta['servico']}) em estado {alerta['status'].upper()}{motivo}")
                 notificacoes_simuladas.insert(0, f"📱 WhatsApp enviado: Veículo {veiculo.placa} necessita manutenção preventiva urgente")
         notificacoes_simuladas[:] = notificacoes_simuladas[:MAX_NOTIFICACOES]
 
@@ -113,11 +143,23 @@ def calcular_status_veiculo(veiculo_id: int, db: Session):
         status_info["ultima_revisao_data"] = ultima_manutencao_qualquer.data.strftime("%d/%m/%Y")
         if ultima_manutencao_qualquer.proxima_revisao_planejada:
             status_info["proxima_revisao"] = ultima_manutencao_qualquer.proxima_revisao_planejada
-    elif status_info["alertas"]:
-        status_info["ultima_revisao_data"] = None
-        status_info["proxima_revisao"] = veiculo.km_atual + status_info["alertas"][0]["km_restante"]
-    else:
-        status_info["ultima_revisao_data"] = None
+
+    if status_info["proxima_revisao"] is None and status_info["alertas"]:
+        if status_info["alertas"][0]["km_restante"] is not None:
+            status_info["proxima_revisao"] = veiculo.km_atual + status_info["alertas"][0]["km_restante"]
+        else:
+            status_info["proxima_revisao"] = "N/A (baseado em tempo)"
+
+    status_info["proxima_revisao_mes_ano"] = None
+    media_d = status_info.get("media_diaria_km", 0)
+    for alerta in status_info.get("alertas", []):
+        dias = alerta["dias_restantes"]
+        if dias is None and alerta["km_restante"] is not None and media_d > 0:
+            dias = int(alerta["km_restante"] / media_d)
+        alerta["dias_estimado"] = dias
+        if status_info["proxima_revisao_mes_ano"] is None and dias is not None:
+            data_limite = datetime.datetime.now() + datetime.timedelta(days=dias)
+            status_info["proxima_revisao_mes_ano"] = data_limite.strftime("%m/%Y")
 
     return status_info
 
@@ -184,7 +226,7 @@ def veiculo_novo_save(
 
 
 @app.get("/veiculo/{veiculo_id}")
-def veiculo_detalhes(veiculo_id: int, request: Request, aba: str = "abastecimentos", db: Session = Depends(get_db)):
+def veiculo_detalhes(veiculo_id: int, request: Request, aba: str = "abastecimentos", filtro_status: str = None, db: Session = Depends(get_db)):
     veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
     if not veiculo:
         return RedirectResponse(url="/", status_code=303)
@@ -225,6 +267,30 @@ def veiculo_detalhes(veiculo_id: int, request: Request, aba: str = "abasteciment
 
     st = calcular_status_veiculo(veiculo_id, db)
 
+    revisoes_com_estimativa = []
+    for r in proximas_revisoes:
+        r["media_km_mes"] = round(st["media_km_mes"]) if st and st.get("media_km_mes") else 0
+        if r["media_km_mes"] > 0 and st:
+            for alerta in st.get("alertas", []):
+                if alerta["servico"] == r["servico"] and alerta.get("dias_estimado") is not None:
+                    r["dias_estimado"] = alerta["dias_estimado"]
+                    r["data_estimada"] = (datetime.datetime.now() + datetime.timedelta(days=alerta["dias_estimado"])).strftime("%m/%Y")
+                    break
+        revisoes_com_estimativa.append(r)
+
+    manutencao_status_map = {}
+    if st:
+        for alerta in st.get("alertas", []):
+            if alerta.get("dias_estimado") is not None:
+                manutencao_status_map[alerta["servico"]] = alerta
+
+    for r in revisoes_com_estimativa:
+        a = manutencao_status_map.get(r["servico"])
+        r["status"] = a["status"] if a else None
+
+    if filtro_status and aba == "revisoes":
+        revisoes_com_estimativa = [r for r in revisoes_com_estimativa if r.get("status") == filtro_status]
+
     return templates.TemplateResponse(request, "veiculo_detalhes.html", {
         "veiculo": veiculo,
         "aba": aba,
@@ -232,19 +298,79 @@ def veiculo_detalhes(veiculo_id: int, request: Request, aba: str = "abasteciment
         "km_info": st["km_info"] if st else {"km": veiculo.km_atual, "data": None, "origem": "cadastro"},
         "abastecimentos": abastecimentos,
         "manutencoes": manutencoes,
-        "proximas_revisoes": proximas_revisoes
+        "proximas_revisoes": revisoes_com_estimativa,
+        "media_km_mes": round(st["media_km_mes"]) if st and st.get("media_km_mes") else 0,
+        "manutencao_status_map": manutencao_status_map,
+        "filtro_status": filtro_status or ""
     })
 
 
 @app.get("/veiculos")
-def list_veiculos(request: Request, db: Session = Depends(get_db)):
+def list_veiculos(
+    request: Request,
+    setor: str = None,
+    status: str = None,
+    tipo: str = None,
+    q: str = None,
+    ordenar_por: str = "status",
+    ordem: str = "asc",
+    db: Session = Depends(get_db)
+):
     veiculos = db.query(Veiculo).all()
     veiculos_com_km = []
     for v in veiculos:
         st = calcular_status_veiculo(v.id, db)
         km_info = st["km_info"] if st else {"km": v.km_atual, "data": None, "origem": "cadastro"}
-        veiculos_com_km.append((v, km_info))
-    return templates.TemplateResponse(request, "veiculos_list.html", {"veiculos_com_km": veiculos_com_km})
+        veiculos_com_km.append((v, km_info, st))
+
+    if setor:
+        veiculos_com_km = [(v, km, st) for v, km, st in veiculos_com_km if v.setor == setor]
+    if tipo:
+        veiculos_com_km = [(v, km, st) for v, km, st in veiculos_com_km if v.tipo == tipo]
+    if status:
+        veiculos_com_km = [(v, km, st) for v, km, st in veiculos_com_km if st["status"] == status]
+    if q:
+        ql = q.lower()
+        veiculos_com_km = [(v, km, st) for v, km, st in veiculos_com_km if ql in v.placa.lower() or ql in v.modelo.lower()]
+
+    SEVERITY_SORT = {"critico": 0, "atencao": 1, "ok": 2}
+    reverse = ordem == "desc"
+    if ordenar_por == "status":
+        veiculos_com_km.sort(key=lambda x: SEVERITY_SORT[x[2]["status"]], reverse=reverse)
+    elif ordenar_por == "placa":
+        veiculos_com_km.sort(key=lambda x: x[0].placa.lower(), reverse=reverse)
+    elif ordenar_por == "km":
+        veiculos_com_km.sort(key=lambda x: x[1]["km"], reverse=reverse)
+    elif ordenar_por == "prox_revisao":
+        def prox_key(item):
+            v = item[2].get("proxima_revisao")
+            if isinstance(v, (int, float)):
+                return v
+            return float("inf") if v else float("inf")
+        veiculos_com_km.sort(key=prox_key, reverse=reverse)
+    elif ordenar_por == "media_km_mes":
+        veiculos_com_km.sort(key=lambda x: x[2].get("media_km_mes", 0) or 0, reverse=reverse)
+    elif ordenar_por == "modelo":
+        veiculos_com_km.sort(key=lambda x: x[0].modelo.lower(), reverse=reverse)
+    elif ordenar_por == "setor":
+        veiculos_com_km.sort(key=lambda x: x[0].setor.lower(), reverse=reverse)
+    elif ordenar_por == "tipo":
+        veiculos_com_km.sort(key=lambda x: x[0].tipo.lower(), reverse=reverse)
+
+    setores = sorted(set(r[0] for r in db.query(Veiculo.setor).distinct().all()))
+    tipos = sorted(set(r[0] for r in db.query(Veiculo.tipo).distinct().all()))
+
+    return templates.TemplateResponse(request, "veiculos_list.html", {
+        "veiculos_com_km": veiculos_com_km,
+        "setores": setores,
+        "tipos": tipos,
+        "filtro_setor": setor or "",
+        "filtro_status": status or "",
+        "filtro_tipo": tipo or "",
+        "filtro_q": q or "",
+        "ordenar_por": ordenar_por,
+        "ordem": ordem
+    })
 
 
 @app.get("/veiculo/{veiculo_id}/editar")
