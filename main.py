@@ -33,24 +33,36 @@ def calcular_status_veiculo(veiculo_id: int, db: Session):
         Abastecimento.veiculo_id == veiculo_id
     ).order_by(Abastecimento.data.desc()).limit(10).all()
 
-    if abastecimentos:
-        ultimo_km = abastecimentos[0].km_informado
-        if ultimo_km > veiculo.km_atual:
-            veiculo.km_atual = ultimo_km
+    ultimo_abastecimento = abastecimentos[0] if abastecimentos else None
+    ultima_manutencao_qualquer = db.query(Manutencao).filter(
+        Manutencao.veiculo_id == veiculo_id
+    ).order_by(Manutencao.data.desc()).first()
 
-        if len(abastecimentos) >= 2:
-            medias = []
-            for i in range(len(abastecimentos) - 1):
-                a2 = abastecimentos[i]
-                a1 = abastecimentos[i + 1]
-                km_diff = a2.km_informado - a1.km_informado
-                days_diff = (a2.data - a1.data).days
-                if km_diff > 0 and days_diff > 0:
-                    medias.append(km_diff / days_diff)
-            if medias:
-                status_info["media_diaria_km"] = sum(medias) / len(medias)
-            else:
-                status_info["media_diaria_km"] = 0
+    km_info = {"km": veiculo.km_atual, "data": None, "origem": "cadastro"}
+    if ultimo_abastecimento and (not ultima_manutencao_qualquer or ultimo_abastecimento.km_informado >= ultima_manutencao_qualquer.km_execucao):
+        km_info["km"] = ultimo_abastecimento.km_informado
+        km_info["data"] = ultimo_abastecimento.data.strftime("%d/%m/%Y")
+        km_info["origem"] = "abastecimento"
+    elif ultima_manutencao_qualquer:
+        km_info["km"] = ultima_manutencao_qualquer.km_execucao
+        km_info["data"] = ultima_manutencao_qualquer.data.strftime("%d/%m/%Y")
+        km_info["origem"] = "manutencao"
+
+    if km_info["km"] > veiculo.km_atual:
+        veiculo.km_atual = km_info["km"]
+    status_info["km_info"] = km_info
+
+    if abastecimentos and len(abastecimentos) >= 2:
+        medias = []
+        for i in range(len(abastecimentos) - 1):
+            a2 = abastecimentos[i]
+            a1 = abastecimentos[i + 1]
+            km_diff = a2.km_informado - a1.km_informado
+            days_diff = (a2.data - a1.data).days
+            if km_diff > 0 and days_diff > 0:
+                medias.append(km_diff / days_diff)
+        if medias:
+            status_info["media_diaria_km"] = sum(medias) / len(medias)
         else:
             status_info["media_diaria_km"] = 0
     else:
@@ -96,10 +108,6 @@ def calcular_status_veiculo(veiculo_id: int, db: Session):
                 notificacoes_simuladas.insert(0, f"📧 Notificação enviada: Veículo {veiculo.placa} ({alerta['servico']}) em estado {alerta['status'].upper()} - KM restante: {int(alerta['km_restante'])}")
                 notificacoes_simuladas.insert(0, f"📱 WhatsApp enviado: Veículo {veiculo.placa} necessita manutenção preventiva urgente")
         notificacoes_simuladas[:] = notificacoes_simuladas[:MAX_NOTIFICACOES]
-
-    ultima_manutencao_qualquer = db.query(Manutencao).filter(
-        Manutencao.veiculo_id == veiculo_id
-    ).order_by(Manutencao.data.desc()).first()
 
     if ultima_manutencao_qualquer:
         status_info["ultima_revisao_data"] = ultima_manutencao_qualquer.data.strftime("%d/%m/%Y")
@@ -215,9 +223,12 @@ def veiculo_detalhes(veiculo_id: int, request: Request, aba: str = "abasteciment
             "data_proxima": data_proxima.strftime("%m/%Y") if data_proxima else "-"
         })
 
+    st = calcular_status_veiculo(veiculo_id, db)
+
     return templates.TemplateResponse(request, "veiculo_detalhes.html", {
         "veiculo": veiculo,
         "aba": aba,
+        "km_info": st["km_info"] if st else {"km": veiculo.km_atual, "data": None, "origem": "cadastro"},
         "abastecimentos": abastecimentos,
         "manutencoes": manutencoes,
         "proximas_revisoes": proximas_revisoes
@@ -235,7 +246,11 @@ def veiculo_editar_form(veiculo_id: int, request: Request, db: Session = Depends
     veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
     regras = db.query(RegraManutencao).all()
     regras_ids = {r.id for r in veiculo.regras} if veiculo else set()
-    return templates.TemplateResponse(request, "veiculo_form.html", {"veiculo": veiculo, "regras": regras, "regras_ids": regras_ids})
+    st = calcular_status_veiculo(veiculo_id, db)
+    km_atual = st["km_info"]["km"] if st else veiculo.km_atual
+    return templates.TemplateResponse(request, "veiculo_form.html", {
+        "veiculo": veiculo, "regras": regras, "regras_ids": regras_ids, "km_atual_calculado": km_atual
+    })
 
 
 @app.post("/veiculo/{veiculo_id}/editar")

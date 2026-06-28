@@ -47,7 +47,12 @@
         <td>{{ v.modelo }}</td>
         <td>{{ v.tipo }}</td>
         <td>{{ v.setor }}</td>
-        <td>{{ v.km_atual }}</td>
+        <td>
+            {{ st.km_info.km|int }} km
+            {% if st.km_info.data %}
+            <br><small style="color:#666;">{{ st.km_info.data }} ({{ st.km_info.origem }})</small>
+            {% endif %}
+        </td>
         <td>
             {% if st.status == "ok" %}
                 <span class="status-ok">OK</span>

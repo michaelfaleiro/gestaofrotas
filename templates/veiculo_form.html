@@ -20,7 +20,10 @@
         <input type="text" name="setor" value="{{ veiculo.setor if veiculo else '' }}" required>
     </label>
     <label>KM Atual:
-        <input type="number" step="0.1" name="km_atual" value="{{ veiculo.km_atual if veiculo else '0' }}" required>
+        <input type="number" step="0.1" name="km_atual" value="{{ km_atual_calculado if km_atual_calculado else (veiculo.km_atual if veiculo else '0') }}" required>
+        {% if km_atual_calculado and veiculo and km_atual_calculado != veiculo.km_atual %}
+        <small style="color:#d97706;">Atualizado automaticamente ({{ km_atual_calculado|int }} km na última fonte)</small>
+        {% endif %}
     </label>
 
     {% if regras %}
