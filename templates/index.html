@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html>
+<body>
+    <h1>Dashboard Frota</h1>
+    <table border="1">
+        <tr><th>Placa</th><th>Modelo</th><th>KM</th></tr>
+        {% for v in veiculos %}
+        <tr><td>{{ v.placa }}</td><td>{{ v.modelo }}</td><td>{{ v.km_atual }}</td></tr>
+        {% endfor %}
+    </table>
+</body>
+</html>
