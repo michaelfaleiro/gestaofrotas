@@ -1,0 +1,19 @@
+from sqlalchemy import Column, Integer, String, Float, DateTime
+from database import Base
+import datetime
+
+class Veiculo(Base):
+    __tablename__ = "veiculos"
+    id = Column(Integer, primary_key=True, index=True)
+    placa = Column(String, unique=True, index=True)
+    modelo = Column(String)
+    setor = Column(String)
+    km_atual = Column(Float)
+
+class Manutencao(Base):
+    __tablename__ = "manutencoes"
+    id = Column(Integer, primary_key=True, index=True)
+    veiculo_id = Column(Integer)
+    data = Column(DateTime, default=datetime.datetime.utcnow)
+    km_execucao = Column(Float)
+    descricao = Column(String)
