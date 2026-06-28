@@ -225,8 +225,9 @@ def veiculo_detalhes(veiculo_id: int, request: Request, aba: str = "abasteciment
 
 
 @app.get("/veiculos")
-def list_veiculos(db: Session = Depends(get_db)):
-    return db.query(Veiculo).all()
+def list_veiculos(request: Request, db: Session = Depends(get_db)):
+    veiculos = db.query(Veiculo).all()
+    return templates.TemplateResponse(request, "veiculos_list.html", {"veiculos": veiculos})
 
 
 @app.get("/veiculo/{veiculo_id}/editar")

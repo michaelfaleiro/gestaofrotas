@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Veículos{% endblock %}
+{% block content %}
+<h1>Lista de Veículos</h1>
+
+{% if veiculos %}
+<table>
+    <tr>
+        <th>Placa</th>
+        <th>Modelo</th>
+        <th>Tipo</th>
+        <th>Setor</th>
+        <th>KM Atual</th>
+        <th>Ações</th>
+    </tr>
+    {% for v in veiculos %}
+    <tr>
+        <td><a href="/veiculo/{{ v.id }}" style="color:#2563eb;text-decoration:none;font-weight:bold;">{{ v.placa }}</a></td>
+        <td>{{ v.modelo }}</td>
+        <td>{{ v.tipo }}</td>
+        <td>{{ v.setor }}</td>
+        <td>{{ v.km_atual|int }}</td>
+        <td>
+            <a href="/veiculo/{{ v.id }}" class="btn btn-sm">Detalhes</a>
+            <a href="/veiculo/{{ v.id }}/editar" class="btn btn-sm">Editar</a>
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>Nenhum veículo cadastrado. <a href="/veiculo/novo">Cadastrar primeiro veículo</a></p>
+{% endif %}
+{% endblock %}
