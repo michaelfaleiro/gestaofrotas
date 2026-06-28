@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Histórico de Manutenções{% endblock %}
+{% block content %}
+<h1>Manutenções - {{ veiculo.placa }}</h1>
+<a href="/veiculo/{{ veiculo.id }}/manutencao/nova" class="btn">Nova Manutenção</a>
+<table>
+    <tr>
+        <th>Data</th>
+        <th>KM Execução</th>
+        <th>Descrição</th>
+        <th>Próxima Revisão</th>
+    </tr>
+    {% for m in manutencoes %}
+    <tr>
+        <td>{{ m.data.strftime('%d/%m/%Y') }}</td>
+        <td>{{ m.km_execucao }}</td>
+        <td>{{ m.descricao }}</td>
+        <td>{{ m.proxima_revisao_km if m.proxima_revisao_km else '-' }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% endblock %}

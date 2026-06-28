@@ -1,12 +1,56 @@
-<!DOCTYPE html>
-<html>
-<body>
-    <h1>Dashboard Frota</h1>
-    <table border="1">
-        <tr><th>Placa</th><th>Modelo</th><th>KM</th></tr>
-        {% for v in veiculos %}
-        <tr><td>{{ v.placa }}</td><td>{{ v.modelo }}</td><td>{{ v.km_atual }}</td></tr>
-        {% endfor %}
-    </table>
-</body>
-</html>
+{% extends "base.html" %}
+{% block title %}Dashboard - Gestão de Frotas{% endblock %}
+{% block content %}
+<h1>Dashboard da Frota</h1>
+
+<div class="kpi-grid">
+    <div class="kpi-card" style="background: #e0f2fe;">
+        <h3>Total de Veículos</h3>
+        <div class="value">{{ total_veiculos }}</div>
+    </div>
+    <div class="kpi-card" style="background: #fee2e2;">
+        <h3>Em Manutenção (Crítico)</h3>
+        <div class="value">{{ total_critico }}</div>
+    </div>
+    <div class="kpi-card" style="background: #fef9c3;">
+        <h3>Alertas (Atenção)</h3>
+        <div class="value">{{ total_atencao }}</div>
+    </div>
+</div>
+
+<table>
+    <tr>
+        <th>Placa</th>
+        <th>Modelo</th>
+        <th>Setor</th>
+        <th>KM Atual</th>
+        <th>Status</th>
+        <th>Próxima Revisão</th>
+        <th>Ações</th>
+    </tr>
+    {% for v, st in veiculos_status %}
+    <tr>
+        <td>{{ v.placa }}</td>
+        <td>{{ v.modelo }}</td>
+        <td>{{ v.setor }}</td>
+        <td>{{ v.km_atual }}</td>
+        <td>
+            {% if st.status == "ok" %}
+                <span class="status-ok">OK</span>
+            {% elif st.status == "atencao" %}
+                <span class="status-atencao">Atenção</span>
+            {% elif st.status == "critico" %}
+                <span class="status-critico">Crítico</span>
+            {% endif %}
+        </td>
+        <td>{{ st.proxima_revisao if st.proxima_revisao else "-" }}</td>
+        <td>
+            <a href="/veiculo/{{ v.id }}/manutencao/nova" class="btn btn-sm">Registrar Manutenção</a>
+            <a href="/veiculo/{{ v.id }}/abastecer" class="btn btn-sm btn-warning">Abastecer</a>
+            <a href="/veiculo/{{ v.id }}/editar" class="btn btn-sm">Editar</a>
+            <a href="/veiculo/{{ v.id }}/manutencoes" class="btn btn-sm">Histórico</a>
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+{% endblock %}

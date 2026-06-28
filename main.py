@@ -1,8 +1,11 @@
-from fastapi import FastAPI, Depends, Request
+from fastapi import FastAPI, Depends, Request, Form
 from fastapi.templating import Jinja2Templates
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from database import engine, Base, get_db
 import models
+from models import Veiculo, Manutencao, Abastecimento, RegraManutencao
+import datetime
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -10,7 +13,298 @@ app = FastAPI()
 
 templates = Jinja2Templates(directory="templates")
 
+
+def calcular_status_veiculo(veiculo_id: int, db: Session):
+    veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
+    if not veiculo:
+        return None
+
+    status_info = {
+        "status": "ok",
+        "km_restante": None,
+        "proxima_revisao": None,
+        "alertas": []
+    }
+
+    abastecimentos = db.query(Abastecimento).filter(
+        Abastecimento.veiculo_id == veiculo_id
+    ).order_by(Abastecimento.data.desc()).limit(10).all()
+
+    if abastecimentos:
+        ultimo_km = abastecimentos[0].km_informado
+        if ultimo_km > veiculo.km_atual:
+            veiculo.km_atual = ultimo_km
+
+        if len(abastecimentos) >= 2:
+            medias = []
+            for i in range(len(abastecimentos) - 1):
+                a2 = abastecimentos[i]
+                a1 = abastecimentos[i + 1]
+                km_diff = a2.km_informado - a1.km_informado
+                days_diff = (a2.data - a1.data).days
+                if km_diff > 0 and days_diff > 0:
+                    medias.append(km_diff / days_diff)
+            if medias:
+                status_info["media_diaria_km"] = sum(medias) / len(medias)
+            else:
+                status_info["media_diaria_km"] = 0
+        else:
+            status_info["media_diaria_km"] = 0
+    else:
+        status_info["media_diaria_km"] = 0
+
+    regras = db.query(RegraManutencao).filter(
+        RegraManutencao.tipo_veiculo == veiculo.modelo
+    ).all()
+
+    for regra in regras:
+        ultima_manutencao = db.query(Manutencao).filter(
+            Manutencao.veiculo_id == veiculo_id,
+            Manutencao.descricao == regra.nome_servico
+        ).order_by(Manutencao.data.desc()).first()
+
+        if ultima_manutencao:
+            km_restante = (ultima_manutencao.km_execucao + regra.intervalo_km) - veiculo.km_atual
+        else:
+            km_restante = regra.intervalo_km - veiculo.km_atual
+
+        alerta = {
+            "servico": regra.nome_servico,
+            "km_restante": km_restante,
+            "intervalo_km": regra.intervalo_km
+        }
+
+        if km_restante <= 0:
+            alerta["status"] = "critico"
+        elif km_restante <= (regra.intervalo_km * 0.1):
+            alerta["status"] = "atencao"
+        else:
+            alerta["status"] = "ok"
+
+        status_info["alertas"].append(alerta)
+
+    if status_info["alertas"]:
+        piores = sorted(status_info["alertas"], key=lambda a: a["km_restante"])
+        pior = piores[0]
+        status_info["status"] = pior["status"]
+        status_info["km_restante"] = pior["km_restante"]
+
+    ultima_manutencao_qualquer = db.query(Manutencao).filter(
+        Manutencao.veiculo_id == veiculo_id
+    ).order_by(Manutencao.data.desc()).first()
+
+    if ultima_manutencao_qualquer and ultima_manutencao_qualquer.proxima_revisao_km:
+        status_info["proxima_revisao"] = ultima_manutencao_qualquer.proxima_revisao_km
+    elif status_info["alertas"]:
+        status_info["proxima_revisao"] = veiculo.km_atual + status_info["alertas"][0]["km_restante"]
+
+    return status_info
+
+
 @app.get("/")
 def dashboard(request: Request, db: Session = Depends(get_db)):
-    veiculos = db.query(models.Veiculo).all()
-    return templates.TemplateResponse("index.html", {"request": request, "veiculos": veiculos})
+    veiculos = db.query(Veiculo).all()
+    veiculos_status = []
+    total_critico = 0
+    total_atencao = 0
+
+    for v in veiculos:
+        st = calcular_status_veiculo(v.id, db)
+        if st:
+            veiculos_status.append((v, st))
+            if st["status"] == "critico":
+                total_critico += 1
+            elif st["status"] == "atencao":
+                total_atencao += 1
+        else:
+            veiculos_status.append((v, {"status": "ok", "km_restante": None, "proxima_revisao": None, "alertas": []}))
+
+    return templates.TemplateResponse(request, "index.html", {
+        "veiculos_status": veiculos_status,
+        "total_veiculos": len(veiculos),
+        "total_critico": total_critico,
+        "total_atencao": total_atencao
+    })
+
+
+@app.get("/veiculos")
+def list_veiculos(db: Session = Depends(get_db)):
+    return db.query(Veiculo).all()
+
+
+@app.get("/veiculo/novo")
+def veiculo_novo_form(request: Request):
+    return templates.TemplateResponse(request, "veiculo_form.html", {"veiculo": None})
+
+
+@app.post("/veiculo/novo")
+def veiculo_novo_save(
+    request: Request,
+    placa: str = Form(...),
+    modelo: str = Form(...),
+    setor: str = Form(...),
+    km_atual: float = Form(...),
+    db: Session = Depends(get_db)
+):
+    veiculo = Veiculo(placa=placa, modelo=modelo, setor=setor, km_atual=km_atual)
+    db.add(veiculo)
+    db.commit()
+    return RedirectResponse(url="/", status_code=303)
+
+
+@app.get("/veiculo/{veiculo_id}/editar")
+def veiculo_editar_form(veiculo_id: int, request: Request, db: Session = Depends(get_db)):
+    veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
+    return templates.TemplateResponse(request, "veiculo_form.html", {"veiculo": veiculo})
+
+
+@app.post("/veiculo/{veiculo_id}/editar")
+def veiculo_editar_save(
+    veiculo_id: int,
+    request: Request,
+    placa: str = Form(...),
+    modelo: str = Form(...),
+    setor: str = Form(...),
+    km_atual: float = Form(...),
+    db: Session = Depends(get_db)
+):
+    veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
+    if veiculo:
+        veiculo.placa = placa
+        veiculo.modelo = modelo
+        veiculo.setor = setor
+        veiculo.km_atual = km_atual
+        db.commit()
+    return RedirectResponse(url="/", status_code=303)
+
+
+@app.get("/veiculo/{veiculo_id}/manutencoes")
+def manutencoes_list(veiculo_id: int, request: Request, db: Session = Depends(get_db)):
+    veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
+    manutencoes = db.query(Manutencao).filter(
+        Manutencao.veiculo_id == veiculo_id
+    ).order_by(Manutencao.data.desc()).all()
+    return templates.TemplateResponse(request, "manutencoes_list.html", {
+        "veiculo": veiculo,
+        "manutencoes": manutencoes
+    })
+
+
+@app.get("/veiculo/{veiculo_id}/manutencao/nova")
+def manutencao_nova_form(veiculo_id: int, request: Request, db: Session = Depends(get_db)):
+    veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
+    return templates.TemplateResponse(request, "manutencao_form.html", {
+        "veiculo": veiculo,
+        "manutencao": None,
+        "now": datetime.datetime.now().strftime("%Y-%m-%d")
+    })
+
+
+@app.post("/veiculo/{veiculo_id}/manutencao/nova")
+def manutencao_nova_save(
+    veiculo_id: int,
+    request: Request,
+    data: str = Form(...),
+    km_execucao: float = Form(...),
+    descricao: str = Form(...),
+    proxima_revisao_km: float = Form(None),
+    db: Session = Depends(get_db)
+):
+    data_parsed = datetime.datetime.strptime(data, "%Y-%m-%d")
+    manutencao = Manutencao(
+        veiculo_id=veiculo_id,
+        data=data_parsed,
+        km_execucao=km_execucao,
+        descricao=descricao,
+        proxima_revisao_km=proxima_revisao_km
+    )
+    db.add(manutencao)
+    db.commit()
+    return RedirectResponse(url=f"/veiculo/{veiculo_id}/manutencoes", status_code=303)
+
+
+@app.get("/veiculo/{veiculo_id}/abastecer")
+def abastecer_form(veiculo_id: int, request: Request, db: Session = Depends(get_db)):
+    veiculo = db.query(Veiculo).filter(Veiculo.id == veiculo_id).first()
+    return templates.TemplateResponse(request, "abastecimento_form.html", {
+        "veiculo": veiculo,
+        "now": datetime.datetime.now().strftime("%Y-%m-%d")
+    })
+
+
+@app.post("/veiculo/{veiculo_id}/abastecer")
+def abastecer_save(
+    veiculo_id: int,
+    request: Request,
+    data: str = Form(...),
+    km_informado: float = Form(...),
+    litros: float = Form(...),
+    db: Session = Depends(get_db)
+):
+    data_parsed = datetime.datetime.strptime(data, "%Y-%m-%d")
+    abastecimento = Abastecimento(
+        veiculo_id=veiculo_id,
+        data=data_parsed,
+        km_informado=km_informado,
+        litros=litros
+    )
+    db.add(abastecimento)
+    db.commit()
+    return RedirectResponse(url="/", status_code=303)
+
+
+@app.get("/admin/regras")
+def regras_list(request: Request, db: Session = Depends(get_db)):
+    regras = db.query(RegraManutencao).all()
+    return templates.TemplateResponse(request, "regras_list.html", {"regras": regras})
+
+
+@app.get("/admin/regra/nova")
+def regra_nova_form(request: Request):
+    return templates.TemplateResponse(request, "regra_form.html", {"regra": None})
+
+
+@app.post("/admin/regra/nova")
+def regra_nova_save(
+    request: Request,
+    nome_servico: str = Form(...),
+    intervalo_km: float = Form(...),
+    intervalo_meses: int = Form(...),
+    tipo_veiculo: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    regra = RegraManutencao(
+        nome_servico=nome_servico,
+        intervalo_km=intervalo_km,
+        intervalo_meses=intervalo_meses,
+        tipo_veiculo=tipo_veiculo
+    )
+    db.add(regra)
+    db.commit()
+    return RedirectResponse(url="/admin/regras", status_code=303)
+
+
+@app.get("/admin/regra/{regra_id}/editar")
+def regra_editar_form(regra_id: int, request: Request, db: Session = Depends(get_db)):
+    regra = db.query(RegraManutencao).filter(RegraManutencao.id == regra_id).first()
+    return templates.TemplateResponse(request, "regra_form.html", {"regra": regra})
+
+
+@app.post("/admin/regra/{regra_id}/editar")
+def regra_editar_save(
+    regra_id: int,
+    request: Request,
+    nome_servico: str = Form(...),
+    intervalo_km: float = Form(...),
+    intervalo_meses: int = Form(...),
+    tipo_veiculo: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    regra = db.query(RegraManutencao).filter(RegraManutencao.id == regra_id).first()
+    if regra:
+        regra.nome_servico = nome_servico
+        regra.intervalo_km = intervalo_km
+        regra.intervalo_meses = intervalo_meses
+        regra.tipo_veiculo = tipo_veiculo
+        db.commit()
+    return RedirectResponse(url="/admin/regras", status_code=303)

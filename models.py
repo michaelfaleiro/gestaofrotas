@@ -17,3 +17,20 @@ class Manutencao(Base):
     data = Column(DateTime, default=datetime.datetime.utcnow)
     km_execucao = Column(Float)
     descricao = Column(String)
+    proxima_revisao_km = Column(Float, nullable=True)
+
+class Abastecimento(Base):
+    __tablename__ = "abastecimentos"
+    id = Column(Integer, primary_key=True, index=True)
+    veiculo_id = Column(Integer)
+    data = Column(DateTime, default=datetime.datetime.utcnow)
+    km_informado = Column(Float)
+    litros = Column(Float)
+
+class RegraManutencao(Base):
+    __tablename__ = "regras_manutencao"
+    id = Column(Integer, primary_key=True, index=True)
+    nome_servico = Column(String)
+    intervalo_km = Column(Float)
+    intervalo_meses = Column(Integer)
+    tipo_veiculo = Column(String)

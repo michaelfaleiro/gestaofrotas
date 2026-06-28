@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Abastecer{% endblock %}
+{% block content %}
+<h1>Registrar Abastecimento - {{ veiculo.placa }}</h1>
+<form method="post">
+    <label>Data:
+        <input type="date" name="data" value="{{ now }}" required>
+    </label>
+    <label>KM Informado:
+        <input type="number" step="0.1" name="km_informado" required>
+    </label>
+    <label>Litros:
+        <input type="number" step="0.1" name="litros" required>
+    </label>
+    <button type="submit" class="btn">Salvar</button>
+</form>
+{% endblock %}

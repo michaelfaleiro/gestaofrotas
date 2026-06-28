@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Regras Preventivas{% endblock %}
+{% block content %}
+<h1>Regras de Manutenção Preventiva</h1>
+<a href="/admin/regra/nova" class="btn">Nova Regra</a>
+<table>
+    <tr>
+        <th>Serviço</th>
+        <th>Intervalo KM</th>
+        <th>Intervalo Meses</th>
+        <th>Tipo Veículo</th>
+        <th>Ações</th>
+    </tr>
+    {% for r in regras %}
+    <tr>
+        <td>{{ r.nome_servico }}</td>
+        <td>{{ r.intervalo_km }}</td>
+        <td>{{ r.intervalo_meses }}</td>
+        <td>{{ r.tipo_veiculo }}</td>
+        <td>
+            <a href="/admin/regra/{{ r.id }}/editar" class="btn btn-sm">Editar</a>
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+{% endblock %}
