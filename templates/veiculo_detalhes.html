@@ -31,9 +31,14 @@
 <h3>Histórico de Abastecimentos</h3>
 {% if abastecimentos %}
 <table>
-    <tr><th>Data</th><th>KM</th><th>Litros</th></tr>
+    <tr><th>Data</th><th>KM</th><th>Litros</th><th>Ações</th></tr>
     {% for a in abastecimentos %}
-    <tr><td>{{ a.data.strftime("%d/%m/%Y") }}</td><td>{{ a.km_informado|int }}</td><td>{{ a.litros }}</td></tr>
+    <tr>
+        <td>{{ a.data.strftime("%d/%m/%Y") }}</td>
+        <td>{{ a.km_informado|int }}</td>
+        <td>{{ a.litros }}</td>
+        <td><a href="/veiculo/{{ veiculo.id }}/abastecimento/{{ a.id }}/editar" class="btn btn-sm">Editar</a></td>
+    </tr>
     {% endfor %}
 </table>
 {% else %}

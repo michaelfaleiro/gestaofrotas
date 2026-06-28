@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Abastecer{% endblock %}
+{% block title %}{{ "Editar" if abastecimento else "Registrar" }} Abastecimento{% endblock %}
 {% block content %}
-<h1>Registrar Abastecimento - {{ veiculo.placa }}</h1>
+<h1>{{ "Editar" if abastecimento else "Registrar" }} Abastecimento - {{ veiculo.placa }}</h1>
 <form method="post">
     <label>Data:
-        <input type="date" name="data" value="{{ now }}" required>
+        <input type="date" name="data" value="{{ abastecimento.data.strftime('%Y-%m-%d') if abastecimento else now }}" required>
     </label>
     <label>KM Informado:
-        <input type="number" step="0.1" name="km_informado" required>
+        <input type="number" step="0.1" name="km_informado" value="{{ abastecimento.km_informado if abastecimento else '' }}" required>
     </label>
     <label>Litros:
-        <input type="number" step="0.1" name="litros" required>
+        <input type="number" step="0.1" name="litros" value="{{ abastecimento.litros if abastecimento else '' }}" required>
     </label>
     <button type="submit" class="btn">Salvar</button>
 </form>

@@ -1,20 +1,91 @@
 {% extends "base.html" %}
-{% block title %}Registrar Manutenção{% endblock %}
+{% block title %}{{ "Editar" if manutencao else "Registrar" }} Manutenção{% endblock %}
 {% block content %}
-<h1>Registrar Manutenção - {{ veiculo.placa }}</h1>
+<h1>{{ "Editar" if manutencao else "Registrar" }} Manutenção - {{ veiculo.placa }}</h1>
 <form method="post">
     <label>Data:
-        <input type="date" name="data" value="{{ now }}" required>
+        <input type="date" name="data" value="{{ manutencao.data.strftime('%Y-%m-%d') if manutencao else now }}" required>
     </label>
-    <label>KM na Execução:
-        <input type="number" step="0.1" name="km_execucao" required>
+
+    {% if regras %}
+    <label>Regra Preventiva (opcional):
+        <select name="regra_id" id="regra_select" onchange="calcularRevisao()">
+            <option value="">--- Manual ---</option>
+            {% for r in regras %}
+            <option value="{{ r.id }}"
+                data-intervalo-km="{{ r.intervalo_km }}"
+                data-intervalo-meses="{{ r.intervalo_meses }}"
+                data-nome="{{ r.nome_servico }}"
+                {% if regra_selecionada and regra_selecionada == r.id %}selected{% endif %}>
+                {{ r.nome_servico }} ({{ r.intervalo_km|int }}km / {{ r.intervalo_meses }} meses)
+            </option>
+            {% endfor %}
+        </select>
     </label>
+    {% endif %}
+
     <label>Descrição:
-        <input type="text" name="descricao" required>
+        <input type="text" name="descricao" id="descricao_input" value="{{ manutencao.descricao if manutencao else '' }}" required>
     </label>
-    <label>Próxima Revisão (KM):
-        <input type="number" step="0.1" name="proxima_revisao_planejada">
+
+    <label>KM na Execução:
+        <input type="number" step="0.1" name="km_execucao" id="km_execucao" value="{{ manutencao.km_execucao if manutencao else '' }}" required onchange="calcularRevisao()">
     </label>
+
+    <div id="previsao_auto" style="display:none; background:#f0fdf4; padding:10px; border-radius:6px; margin:10px 0;">
+        <strong>Próxima revisão estimada:</strong>
+        <span id="previsao_texto"></span>
+    </div>
+
+    <label>Próxima Revisão (KM) — manual:
+        <input type="number" step="0.1" name="proxima_revisao_planejada" id="proxima_revisao_input" value="{{ manutencao.proxima_revisao_planejada if manutencao else '' }}">
+    </label>
+
     <button type="submit" class="btn">Salvar</button>
 </form>
+
+<script>
+function calcularRevisao() {
+    var select = document.getElementById('regra_select');
+    var option = select.options[select.selectedIndex];
+    var previsaoDiv = document.getElementById('previsao_auto');
+    var previsaoTexto = document.getElementById('previsao_texto');
+    var kmInput = document.getElementById('km_execucao');
+    var descInput = document.getElementById('descricao_input');
+
+    if (!option || !option.value) {
+        previsaoDiv.style.display = 'none';
+        return;
+    }
+
+    var km = parseFloat(kmInput.value);
+    var intervaloKm = parseFloat(option.getAttribute('data-intervalo-km'));
+    var intervaloSemanas = parseInt(option.getAttribute('data-intervalo-meses'));
+    var nome = option.getAttribute('data-nome');
+
+    if (nome) descInput.value = nome;
+
+    if (!isNaN(km) && !isNaN(intervaloKm)) {
+        var kmProxima = km + intervaloKm;
+        var texto = kmProxima.toLocaleString('pt-BR') + 'km';
+
+        if (!isNaN(intervaloSemanas) && intervaloSemanas > 0) {
+            var hoje = new Date();
+            var mes = hoje.getMonth() + intervaloSemanas;
+            var ano = hoje.getFullYear() + Math.floor(mes / 12);
+            mes = (mes % 12) + 1;
+            texto += ' / ' + String(mes).padStart(2, '0') + '/' + ano;
+        }
+
+        previsaoTexto.textContent = texto;
+        previsaoDiv.style.display = 'block';
+    }
+}
+
+// Auto-calcula se já veio com regra selecionada
+window.onload = function() {
+    var select = document.getElementById('regra_select');
+    if (select && select.value) calcularRevisao();
+};
+</script>
 {% endblock %}
