@@ -43,7 +43,7 @@
     </tr>
     {% for v, st in veiculos_status %}
     <tr>
-        <td>{{ v.placa }}</td>
+        <td><a href="/veiculo/{{ v.id }}" style="color:#2563eb;text-decoration:none;font-weight:bold;">{{ v.placa }}</a></td>
         <td>{{ v.modelo }}</td>
         <td>{{ v.tipo }}</td>
         <td>{{ v.setor }}</td>
@@ -60,10 +60,8 @@
         <td>{{ st.ultima_revisao_data if st.ultima_revisao_data else "-" }}</td>
         <td>{{ st.proxima_revisao if st.proxima_revisao else "-" }}</td>
         <td>
-            <a href="/veiculo/{{ v.id }}/manutencao/nova" class="btn btn-sm">Registrar Manutenção</a>
-            <a href="/veiculo/{{ v.id }}/abastecer" class="btn btn-sm btn-warning">Abastecer</a>
+            <a href="/veiculo/{{ v.id }}" class="btn btn-sm">Detalhes</a>
             <a href="/veiculo/{{ v.id }}/editar" class="btn btn-sm">Editar</a>
-            <a href="/veiculo/{{ v.id }}/manutencoes" class="btn btn-sm">Histórico</a>
         </td>
     </tr>
     {% endfor %}

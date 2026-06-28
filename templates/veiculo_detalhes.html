@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Detalhes - {{ veiculo.placa }}{% endblock %}
+{% block content %}
+<h1>{{ veiculo.placa }} — {{ veiculo.modelo }}</h1>
+
+<div style="display:flex; gap:20px; margin-bottom:20px;">
+    <div><strong>Setor:</strong> {{ veiculo.setor }}</div>
+    <div><strong>Tipo:</strong> {{ veiculo.tipo }}</div>
+    <div><strong>KM Atual:</strong> {{ veiculo.km_atual|int }}</div>
+    <div><a href="/veiculo/{{ veiculo.id }}/editar" class="btn btn-sm">Editar Veículo</a></div>
+    <div><a href="/veiculo/{{ veiculo.id }}/manutencao/nova" class="btn btn-sm btn-warning">Nova Manutenção</a></div>
+    <div><a href="/veiculo/{{ veiculo.id }}/abastecer" class="btn btn-sm btn-warning">Abastecer</a></div>
+</div>
+
+<div style="margin-bottom:20px;">
+    <a href="/veiculo/{{ veiculo.id }}?aba=abastecimentos" class="btn btn-sm {% if aba == 'abastecimentos' %}btn{% else %}btn-sm{% endif %}"
+       style="{% if aba == 'abastecimentos' %}background:#2563eb;color:white;{% else %}background:#e5e7eb;color:#333;{% endif %}">
+        Abastecimentos
+    </a>
+    <a href="/veiculo/{{ veiculo.id }}?aba=manutencoes" class="btn btn-sm {% if aba == 'manutencoes' %}btn{% else %}btn-sm{% endif %}"
+       style="{% if aba == 'manutencoes' %}background:#2563eb;color:white;{% else %}background:#e5e7eb;color:#333;{% endif %}">
+        Manutenções
+    </a>
+    <a href="/veiculo/{{ veiculo.id }}?aba=revisoes" class="btn btn-sm {% if aba == 'revisoes' %}btn{% else %}btn-sm{% endif %}"
+       style="{% if aba == 'revisoes' %}background:#2563eb;color:white;{% else %}background:#e5e7eb;color:#333;{% endif %}">
+        Próximas Revisões
+    </a>
+</div>
+
+{% if aba == "abastecimentos" %}
+<h3>Histórico de Abastecimentos</h3>
+{% if abastecimentos %}
+<table>
+    <tr><th>Data</th><th>KM</th><th>Litros</th></tr>
+    {% for a in abastecimentos %}
+    <tr><td>{{ a.data.strftime("%d/%m/%Y") }}</td><td>{{ a.km_informado|int }}</td><td>{{ a.litros }}</td></tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>Nenhum abastecimento registrado.</p>
+{% endif %}
+
+{% elif aba == "manutencoes" %}
+<h3>Histórico de Manutenções</h3>
+{% if manutencoes %}
+<table>
+    <tr><th>Data</th><th>KM</th><th>Serviço</th><th>Próx. Revisão (KM)</th></tr>
+    {% for m in manutencoes %}
+    <tr>
+        <td>{{ m.data.strftime("%d/%m/%Y") }}</td>
+        <td>{{ m.km_execucao|int }}</td>
+        <td>{{ m.descricao }}</td>
+        <td>{{ m.proxima_revisao_planejada|int if m.proxima_revisao_planejada else "-" }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>Nenhuma manutenção registrada.</p>
+{% endif %}
+
+{% elif aba == "revisoes" %}
+<h3>Próximas Revisões</h3>
+{% if proximas_revisoes %}
+<table>
+    <tr><th>Serviço</th><th>KM Previsto</th><th>Data Prevista</th></tr>
+    {% for r in proximas_revisoes %}
+    <tr>
+        <td>{{ r.servico }}</td>
+        <td>{{ r.km_proxima|int }}km</td>
+        <td>{{ r.data_proxima }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>Nenhuma regra preventiva vinculada a este veículo.</p>
+{% endif %}
+{% endif %}
+
+<p style="margin-top:20px;"><a href="/">← Voltar ao Dashboard</a></p>
+{% endblock %}

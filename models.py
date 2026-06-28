@@ -1,6 +1,14 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, Integer, String, Float, DateTime, Table, ForeignKey
+from sqlalchemy.orm import relationship
 from database import Base
 import datetime
+
+veiculo_regras = Table(
+    "veiculo_regras",
+    Base.metadata,
+    Column("veiculo_id", Integer, ForeignKey("veiculos.id"), primary_key=True),
+    Column("regra_id", Integer, ForeignKey("regras_manutencao.id"), primary_key=True),
+)
 
 class Veiculo(Base):
     __tablename__ = "veiculos"
@@ -10,6 +18,7 @@ class Veiculo(Base):
     tipo = Column(String)
     setor = Column(String)
     km_atual = Column(Float)
+    regras = relationship("RegraManutencao", secondary=veiculo_regras, lazy="selectin")
 
 class Manutencao(Base):
     __tablename__ = "manutencoes"

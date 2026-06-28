@@ -22,6 +22,20 @@
     <label>KM Atual:
         <input type="number" step="0.1" name="km_atual" value="{{ veiculo.km_atual if veiculo else '0' }}" required>
     </label>
+
+    {% if regras %}
+    <h3>Regras Preventivas Vinculadas</h3>
+    <div style="margin-bottom:15px;">
+        {% for r in regras %}
+        <label style="font-weight:normal; display:block; margin:5px 0;">
+            <input type="checkbox" name="regras" value="{{ r.id }}"
+                {% if veiculo and regras_ids and r.id in regras_ids %}checked{% endif %}>
+            {{ r.nome_servico }} ({{ r.intervalo_km|int }}km / {{ r.intervalo_meses }} meses)
+        </label>
+        {% endfor %}
+    </div>
+    {% endif %}
+
     <button type="submit" class="btn">Salvar</button>
 </form>
 {% endblock %}
